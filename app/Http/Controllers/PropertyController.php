@@ -156,7 +156,7 @@ class PropertyController extends Controller
      */
     public function show(Property $property): JsonResponse
     {
-        $property->load(['user:id,name,email,phone,photo', 'images']);
+        $property->load(['user:id,name,email,phone,photo', 'images', 'building:id,erp_ref']);
 
         return response()->json([
             'success' => true,

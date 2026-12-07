@@ -61,8 +61,11 @@ class ErpLoteoBridgeTest extends TestCase
         $this->assertSame(1, Building::count());
         $this->assertSame('sold', $lote->fresh()->commercial_status);
         $this->assertSame('hidden', Property::where('unit_code', 'M1-02')->value('visibility'));
-        Storage::disk('public')->assertMissing($primerModelo);
+        // El anterior se conserva una vuelta (visores abiertos) y se borra en la siguiente.
+        Storage::disk('public')->assertExists($primerModelo);
         Storage::disk('public')->assertExists($b->config['model_path']);
+        $this->enviar($this->payload([['codigo' => 'M1-01', 'estado' => 'vendido', 'publicado' => true]], 'plano3d-c.glb'))->assertOk();
+        Storage::disk('public')->assertMissing($primerModelo);
 
         // El visor recibe la URL del modelo, no la ruta interna.
         $config = $this->actingAs($b->owner ?? \App\Models\User::find($b->user_id), 'api')->getJson("/api/buildings/{$b->id}/config")->assertOk()->json('data.config');

@@ -91,6 +91,9 @@ class ErpEdificioBridgeController extends Controller
                 'visibility'        => ($u['publicado'] ?? false) ? 'published' : 'hidden',
                 'approval_status'   => ($u['publicado'] ?? false) ? 'approved' : $prop->approval_status,
             ])->save();
+            if (isset($u['fotos'])) {
+                $this->fotosLote($building, $prop, $u['fotos']);
+            }
         }
         $building->increment('config_version');
 
@@ -127,7 +130,7 @@ class ErpEdificioBridgeController extends Controller
                 'address' => $request->input('address'),
                 'city'    => $request->input('city'),
             ]);
-            $building->config = ['kind' => 'lotes', 'towers' => []] + array_intersect_key($building->config ?? [], array_flip(['model_path', 'model_name', 'erp_cover']));
+            $building->config = ['kind' => 'lotes', 'towers' => []] + array_intersect_key($building->config ?? [], array_flip(['model_path', 'model_prev_path', 'model_name', 'erp_cover']));
             $building->config_version = ($building->config_version ?? 0) + 1;
             $building->public_token ??= Str::random(40);
             $building->save();
@@ -212,7 +215,7 @@ class ErpEdificioBridgeController extends Controller
     private function fotosLote(Building $building, Property $prop, array $fotos): void
     {
         $disk = Storage::disk('public');
-        $dir = "properties/loteos/{$building->id}/" . Str::slug($prop->unit_code);
+        $dir = "properties/loteos/{$building->id}/{$prop->id}"; // por inmueble: el mismo código se repite entre torres
         $actuales = DB::table('property_images')->where('property_id', $prop->id)->orderBy('order')->pluck('path');
         $nuevas = collect($fotos)->map(fn ($f) => "$dir/{$f['nombre']}");
         if ($actuales->values()->all() === $nuevas->values()->all()) {
@@ -246,9 +249,11 @@ class ErpEdificioBridgeController extends Controller
         $disk = Storage::disk(PanoramaService::DISK);
         $path = PanoramaService::DIR . '/' . $building->id . '/loteo-' . Str::random(20) . '.glb';
         $disk->put($path, $bytes);
-        if (! empty($config['model_path'])) {
-            $disk->delete($config['model_path']);
+        // El anterior se conserva una vuelta: un visor abierto con esa URL sigue cargando hasta refrescar.
+        if (! empty($config['model_prev_path'])) {
+            $disk->delete($config['model_prev_path']);
         }
+        $config['model_prev_path'] = $config['model_path'] ?? null;
         $config['model_path'] = $path;
         $config['model_name'] = $modelo['nombre'];
         $building->forceFill(['config' => $config])->save();

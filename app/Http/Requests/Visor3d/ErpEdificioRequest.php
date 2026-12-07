@@ -34,6 +34,9 @@ class ErpEdificioRequest extends BuildingRequest
             'unidades.*.estado'       => ['required', 'in:disponible,reservado,vendido'],
             'unidades.*.precio'       => ['nullable', 'numeric', 'min:0'],
             'unidades.*.publicado'    => ['boolean'],
+            'unidades.*.fotos'        => ['sometimes', 'array', 'max:3'],
+            'unidades.*.fotos.*.nombre' => ['required', 'string', 'max:60', 'regex:/^[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$/'],
+            'unidades.*.fotos.*.contenido' => ['required', 'string', 'max:3000000'],
             // Foto de portada del proyecto en el ERP (base64, ~10 MB de imagen como máximo).
             'cover'                   => ['nullable', 'array'],
             'cover.nombre'            => ['required_with:cover', 'string', 'max:255'],

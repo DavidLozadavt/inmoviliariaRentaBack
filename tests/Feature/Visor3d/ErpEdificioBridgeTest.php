@@ -64,4 +64,21 @@ class ErpEdificioBridgeTest extends TestCase
         $this->assertSame(4, Property::where('building_id', $b->id)->count());
         $this->assertSame('sold', $u->fresh()->commercial_status);
     }
+
+    public function test_fotos_del_apartamento_y_ficha_de_venta(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGP4z8DAwMDAAAAJ/gH/pMbMlwAAAABJRU5ErkJggg==';
+        $apto = ['tower' => 'T1', 'unit_code' => '201', 'estado' => 'disponible', 'precio' => 285000000, 'publicado' => true];
+        $this->enviar($this->payload([$apto + ['fotos' => [['nombre' => 'abc.png', 'contenido' => $png]]]]))->assertCreated();
+        $u = Property::where('tower', 'T1')->where('unit_code', '201')->firstOrFail();
+        $this->assertSame(1, $u->images()->count());
+
+        // Cambio de estado sin "fotos": se conservan.
+        $this->enviar($this->payload([['estado' => 'vendido'] + $apto]))->assertOk();
+        $this->assertSame(1, $u->images()->count());
+
+        // La ficha sabe que viene del ERP (se vende, no se arrienda).
+        $this->getJson("/api/properties/{$u->id}")->assertOk()->assertJsonPath('data.building.erp_ref', 'vt:1:45');
+    }
 }
