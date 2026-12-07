@@ -43,6 +43,8 @@ class BuildingConfigService
                     ->with(['tenant:id,name', 'payments']),
             ])
             ->withCount(['maintenances as open_requests' => fn ($q) => $q->whereIn('status', ['pending', 'in_progress'])])
+            // El enlace público solo enseña lo publicado y aprobado; lo demás se ve como posición sin unidad.
+            ->when($public, fn ($q) => $q->where('visibility', 'published')->where('approval_status', 'approved'))
             ->orderBy('tower')->orderBy('floor')->orderBy('unit_code')
             ->get();
 

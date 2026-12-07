@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Visor3d;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Visor3d\ErpEdificioRequest;
 use App\Http\Requests\Visor3d\ErpLoteoRequest;
+use App\Http\Requests\Visor3d\ErpRetiroRequest;
 use App\Models\Building;
 use App\Models\Property;
 use App\Models\User;
@@ -164,6 +165,9 @@ class ErpEdificioBridgeController extends Controller
                     'visibility'        => $publicado ? 'published' : 'hidden',
                     'approval_status'   => $publicado ? 'approved' : ($prop->approval_status ?? 'pending'),
                 ])->save();
+                if (array_key_exists('fotos', $l)) {
+                    $this->fotosLote($building, $prop, $l['fotos']);
+                }
             }
             $building->units()->whereNotIn('unit_code', $lotes->pluck('codigo'))->update(['visibility' => 'hidden']);
 
@@ -183,6 +187,49 @@ class ErpEdificioBridgeController extends Controller
             'visor_url'   => $enlace['url'] ?? null,
             'embed_url'   => $enlace['embed_url'] ?? null,
         ], $creado ? 201 : 200);
+    }
+
+    /**
+     * El proyecto se borró en el ERP: el edificio o loteo sale de NexiLiving (borrado lógico)
+     * y sus unidades quedan ocultas. Los contratos y pagos existentes no se tocan.
+     */
+    public function retirar(ErpRetiroRequest $request): JsonResponse
+    {
+        $building = Building::where('erp_ref', $request->input('erp_ref'))->first();
+        if (! $building) {
+            return response()->json(['error' => 'No existe un proyecto con esa referencia.'], 404);
+        }
+        DB::transaction(function () use ($building) {
+            $building->units()->update(['visibility' => 'hidden']);
+            $building->forceFill(['public_token' => null, 'public_expires_at' => null])->save();
+            $building->delete();
+        });
+
+        return response()->json(['ok' => true, 'building_id' => $building->id]);
+    }
+
+    /** Reemplaza las fotos del lote solo si cambiaron (el nombre es la huella que calcula el ERP). */
+    private function fotosLote(Building $building, Property $prop, array $fotos): void
+    {
+        $disk = Storage::disk('public');
+        $dir = "properties/loteos/{$building->id}/" . Str::slug($prop->unit_code);
+        $actuales = DB::table('property_images')->where('property_id', $prop->id)->orderBy('order')->pluck('path');
+        $nuevas = collect($fotos)->map(fn ($f) => "$dir/{$f['nombre']}");
+        if ($actuales->values()->all() === $nuevas->values()->all()) {
+            return;
+        }
+        DB::table('property_images')->where('property_id', $prop->id)->delete();
+        $disk->delete($actuales->diff($nuevas)->all());
+        $orden = 0;
+        foreach ($fotos as $f) {
+            $bytes = base64_decode($f['contenido'], true);
+            if (! $bytes || ! in_array((new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                continue;
+            }
+            $disk->put("$dir/{$f['nombre']}", $bytes);
+            DB::table('property_images')->insert(['property_id' => $prop->id, 'path' => "$dir/{$f['nombre']}", 'is_main' => $orden === 0,
+                'order' => $orden++, 'created_at' => now(), 'updated_at' => now()]);
+        }
     }
 
     /** GLB del loteo: solo se reemplaza si cambió (el ERP le pone un nombre nuevo en cada generación). */

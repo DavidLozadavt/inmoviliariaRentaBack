@@ -68,6 +68,7 @@ Route::post('webhooks/luma', [LumaWebhookController::class, 'handle']);
 Route::post('integration/inscribe-inmobiliaria', [\App\Http\Controllers\RentUsBridgeController::class, 'inscribirInmobiliaria']);
 // Edificio 3D creado desde NexiLiving Business (ERP virtualt). Idempotente por erp_ref.
 Route::middleware('throttle:60,1')->post('integration/edificios', [\App\Http\Controllers\Visor3d\ErpEdificioBridgeController::class, 'sincronizar']);
+Route::middleware('throttle:60,1')->delete('integration/edificios', [\App\Http\Controllers\Visor3d\ErpEdificioBridgeController::class, 'retirar']);
 Route::middleware('throttle:60,1')->post('integration/loteos', [\App\Http\Controllers\Visor3d\ErpEdificioBridgeController::class, 'sincronizarLoteo']);
 Route::post('integration/sync-password', [\App\Http\Controllers\RentUsBridgeController::class, 'syncPassword']);
 

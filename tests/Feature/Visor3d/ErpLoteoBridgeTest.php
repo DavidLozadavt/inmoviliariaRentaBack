@@ -71,6 +71,36 @@ class ErpLoteoBridgeTest extends TestCase
         $this->assertArrayNotHasKey('model_path', $config);
     }
 
+    public function test_fotos_del_lote_visor_publico_y_retiro(): void
+    {
+        Storage::fake('public');
+        $png = base64_encode(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGP4z8DAwMDAAAAJ/gH/pMbMlwAAAABJRU5ErkJggg=='));
+        $lotes = [
+            ['codigo' => 'A-1', 'estado' => 'disponible', 'publicado' => true, 'fotos' => [['nombre' => 'abc123.png', 'contenido' => $png]]],
+            ['codigo' => 'A-2', 'estado' => 'disponible', 'publicado' => false],
+        ];
+        $url = $this->enviar($this->payload($lotes))->assertCreated()->json('visor_url');
+        $a1 = Property::where('unit_code', 'A-1')->firstOrFail();
+        $this->assertSame(1, $a1->images()->count());
+
+        // Sin la clave "fotos" (cambio de estado) se conservan.
+        unset($lotes[0]['fotos']);
+        $lotes[0]['estado'] = 'vendido';
+        $this->enviar($this->payload($lotes))->assertOk();
+        $this->assertSame(1, $a1->images()->count());
+
+        // El enlace público no muestra el lote sin publicar.
+        $api = str_replace(config('app.frontend_url') . '/visor/', '/api/public/buildings/', $url);
+        $this->getJson($api)->assertOk()->assertJsonCount(1, 'data.units')->assertJsonPath('data.units.0.unit_code', 'A-1');
+
+        // El ERP borra el proyecto: sale de NexiLiving y el enlace deja de servir.
+        $this->deleteJson('/api/integration/edificios', ['erp_ref' => 'vt:1:86'], ['X-Bridge-Token' => config('services.bridge.token')])->assertOk();
+        $this->assertSame(0, Building::count());
+        $this->assertSame('hidden', $a1->fresh()->visibility);
+        $this->getJson($api)->assertNotFound();
+        $this->deleteJson('/api/integration/edificios', ['erp_ref' => 'vt:1:86'], ['X-Bridge-Token' => 'otro'])->assertStatus(401);
+    }
+
     public function test_rechaza_un_modelo_que_no_es_glb(): void
     {
         Storage::fake('public');

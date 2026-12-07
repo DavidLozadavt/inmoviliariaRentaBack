@@ -31,6 +31,10 @@ class ErpLoteoRequest extends ErpEdificioRequest
             'lotes.*.estado'           => ['required', 'in:disponible,reservado,vendido'],
             'lotes.*.precio'           => ['nullable', 'numeric', 'min:0'],
             'lotes.*.publicado'        => ['boolean'],
+            // Fotos del lote (solo cuando el ERP las manda; sin la clave se conservan las actuales).
+            'lotes.*.fotos'            => ['sometimes', 'array', 'max:3'],
+            'lotes.*.fotos.*.nombre'   => ['required', 'string', 'max:60', 'regex:/^[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$/'],
+            'lotes.*.fotos.*.contenido' => ['required', 'string', 'max:3000000'],
             'cover'                    => ['nullable', 'array'],
             'cover.nombre'             => ['required_with:cover', 'string', 'max:255'],
             'cover.contenido'          => ['required_with:cover', 'string', 'max:14000000'],
