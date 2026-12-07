@@ -79,6 +79,10 @@ class BuildingConfigService
     /** Cambia las rutas de imágenes de las torres por URLs públicas. */
     private function presentConfig(array $config): array
     {
+        if (isset($config['model_path'])) {
+            $config['model_url'] = \Illuminate\Support\Facades\Storage::disk('public')->url($config['model_path']);
+            unset($config['model_path'], $config['model_name']);
+        }
         foreach ($config['towers'] ?? [] as $i => $t) {
             foreach (\App\Http\Controllers\Visor3d\TowerMediaController::KINDS as $k) {
                 $path = $t["{$k}_path"] ?? null;

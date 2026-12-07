@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Visor3d;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Visor3d\ErpEdificioRequest;
+use App\Http\Requests\Visor3d\ErpLoteoRequest;
 use App\Models\Building;
 use App\Models\Property;
 use App\Models\User;
@@ -24,6 +25,7 @@ use App\Services\Visor3d\PanoramaService;
 class ErpEdificioBridgeController extends Controller
 {
     private const ESTADOS = ['disponible' => 'available', 'reservado' => 'reserved', 'vendido' => 'sold'];
+    public const TORRE_LOTES = 'L';
 
     public function sincronizar(ErpEdificioRequest $request, UnitGenerator $generador): JsonResponse
     {
@@ -102,6 +104,107 @@ class ErpEdificioBridgeController extends Controller
             'visor_url'    => $enlace['url'] ?? null,
             'embed_url'    => $enlace['embed_url'] ?? null,
         ], $creado ? 201 : 200);
+    }
+
+    /**
+     * Proyecto de lotes del ERP: un Building con `config.kind = lotes` y el GLB generado
+     * desde el plano. Cada lote es una Property (torre "L", código del lote) que se puede
+     * publicar y vender como cualquier inmueble. Lotes que ya no vienen quedan ocultos.
+     */
+    public function sincronizarLoteo(ErpLoteoRequest $request): JsonResponse
+    {
+        $dueno = $this->propietario($request->input('propietario'));
+
+        [$building, $creado] = DB::transaction(function () use ($request, $dueno) {
+            $building = Building::where('erp_ref', $request->input('erp_ref'))->first();
+            $creado = ! $building;
+            $building ??= new Building();
+            $building->forceFill([
+                'erp_ref' => $request->input('erp_ref'),
+                'user_id' => $dueno->id,
+                'name'    => $request->input('name'),
+                'address' => $request->input('address'),
+                'city'    => $request->input('city'),
+            ]);
+            $building->config = ['kind' => 'lotes', 'towers' => []] + array_intersect_key($building->config ?? [], array_flip(['model_path', 'model_name', 'erp_cover']));
+            $building->config_version = ($building->config_version ?? 0) + 1;
+            $building->public_token ??= Str::random(40);
+            $building->save();
+
+            $lotes = collect($request->input('lotes'));
+            $existentes = $building->units()->get()->keyBy('unit_code');
+            foreach ($lotes as $l) {
+                $estado = self::ESTADOS[$l['estado']];
+                $publicado = (bool) ($l['publicado'] ?? false);
+                $prop = $existentes->get($l['codigo']) ?? new Property([
+                    'building_id'       => $building->id,
+                    'tower'             => self::TORRE_LOTES,
+                    'unit_code'         => $l['codigo'],
+                    'floor'             => 0,
+                    'num_bedrooms'      => '0',
+                    'num_bathrooms'     => '0',
+                    'included_services' => [],
+                    'image_url'         => [],
+                    'publication_date'  => now()->toDateString(),
+                ]);
+                $prop->forceFill([
+                    'user_id'           => $building->user_id,
+                    'title'             => "{$building->name} · Lote {$l['codigo']}",
+                    'description'       => trim(implode("\n", array_filter([
+                        "Lote {$l['codigo']}" . (! empty($l['manzana']) ? ", manzana {$l['manzana']}" : '') . ", {$building->name}.",
+                        ! empty($l['frente']) ? "Frente: {$l['frente']} m." : null,
+                        $l['caracteristicas'] ?? null,
+                    ]))),
+                    'address'           => $building->address ?? '',
+                    'city'              => $building->city ?? '',
+                    'area_m2'           => (int) round((float) ($l['area'] ?? 0)),
+                    'commercial_status' => $estado,
+                    'status'            => $estado,
+                    'monthly_price'     => $l['precio'] ?? 0,
+                    'visibility'        => $publicado ? 'published' : 'hidden',
+                    'approval_status'   => $publicado ? 'approved' : ($prop->approval_status ?? 'pending'),
+                ])->save();
+            }
+            $building->units()->whereNotIn('unit_code', $lotes->pluck('codigo'))->update(['visibility' => 'hidden']);
+
+            return [$building, $creado];
+        });
+
+        $this->modelo($building, $request->input('modelo'));
+        $this->portada($building, $request->input('cover'));
+        $building->increment('config_version');
+
+        $enlace = app(PublicLinkController::class)->linkData($building->fresh(), null);
+
+        return response()->json([
+            'building_id' => $building->id,
+            'creado'      => $creado,
+            'unidades'    => $building->units()->count(),
+            'visor_url'   => $enlace['url'] ?? null,
+            'embed_url'   => $enlace['embed_url'] ?? null,
+        ], $creado ? 201 : 200);
+    }
+
+    /** GLB del loteo: solo se reemplaza si cambió (el ERP le pone un nombre nuevo en cada generación). */
+    private function modelo(Building $building, ?array $modelo): void
+    {
+        $config = $building->config ?? [];
+        if (! $modelo || ($config['model_name'] ?? null) === $modelo['nombre']) {
+            return;
+        }
+        $bytes = base64_decode($modelo['contenido'], true);
+        if (! $bytes || ! str_starts_with($bytes, 'glTF')) {
+            return;
+        }
+        $disk = Storage::disk(PanoramaService::DISK);
+        $path = PanoramaService::DIR . '/' . $building->id . '/loteo-' . Str::random(20) . '.glb';
+        $disk->put($path, $bytes);
+        if (! empty($config['model_path'])) {
+            $disk->delete($config['model_path']);
+        }
+        $config['model_path'] = $path;
+        $config['model_name'] = $modelo['nombre'];
+        $building->forceFill(['config' => $config])->save();
     }
 
     /**

@@ -38,6 +38,7 @@ class BuildingController extends Controller
                 'city'            => $b->city,
                 'units_count'     => $b->units_count,
                 'available_count' => $b->available_count,
+                'kind'            => $b->config['kind'] ?? null,
                 'towers'          => count($b->config['towers'] ?? []),
                 'max_floors'      => collect($b->config['towers'] ?? [])->max('floors') ?? 0,
                 'cover_url'       => $b->cover_url,
