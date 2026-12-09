@@ -96,7 +96,7 @@ Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
 Route::post('/test-upload', [\App\Http\Controllers\FileUploadController::class, 'upload'])->middleware('auth:api');
 
 // ── Visor 3D público (enlace firmado, sin login, solo datos comerciales) ──
-Route::get('public/buildings/{token}', [\App\Http\Controllers\Visor3d\PublicLinkController::class, 'publicView'])
+Route::get('visor-publico/{token}', [\App\Http\Controllers\Visor3d\PublicLinkController::class, 'publicView'])
     ->name('visor3d.public')
     ->where('token', '[A-Za-z0-9]{40}')
     ->middleware(['throttle:120,1', 'visor3d.cache:public']);

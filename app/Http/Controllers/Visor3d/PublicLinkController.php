@@ -51,7 +51,7 @@ class PublicLinkController extends Controller
         return response()->json(['success' => true, 'data' => null]);
     }
 
-    /** GET /api/public/buildings/{token}?expires=&signature=[&tour=<unitId>] */
+    /** GET /api/visor-publico/{token}?expires=&signature=[&tour=<unitId>] */
     public function publicView(Request $request, string $token, BuildingConfigService $configs, PanoramaService $panoramas): JsonResponse
     {
         if (! URL::hasCorrectSignature($request, false, ['tour'])) {

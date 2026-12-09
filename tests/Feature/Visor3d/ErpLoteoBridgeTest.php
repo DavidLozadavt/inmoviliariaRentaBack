@@ -93,7 +93,7 @@ class ErpLoteoBridgeTest extends TestCase
         $this->assertSame(1, $a1->images()->count());
 
         // El enlace público no muestra el lote sin publicar.
-        $api = str_replace(config('app.frontend_url') . '/visor/', '/api/public/buildings/', $url);
+        $api = str_replace(config('app.frontend_url') . '/visor/', '/api/visor-publico/', $url);
         $this->getJson($api)->assertOk()->assertJsonCount(1, 'data.units')->assertJsonPath('data.units.0.unit_code', 'A-1');
 
         // El ERP borra el proyecto: sale de NexiLiving y el enlace deja de servir.
