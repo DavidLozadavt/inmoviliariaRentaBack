@@ -117,7 +117,15 @@ class PropertyController extends Controller
             : 'created_at';
         $sortOrder = $request->input('sort_order', 'desc') === 'asc' ? 'asc' : 'desc';
 
-        $query = Property::with(['user:id,name,email,phone,photo', 'images'])
+        // Ruta pública: sin sesión solo lo publicado y aprobado; el dueño ve también lo suyo; admin/support todo.
+        $viewer = Auth::guard('api')->user();
+        $isStaff = $viewer && in_array($viewer->role, ['admin', 'support'], true);
+
+        $query = Property::with([$isStaff ? 'user:id,name,email,phone,photo' : 'user:id,name,photo', 'images'])
+            ->when(! $isStaff, fn ($q) => $q->where(fn ($q2) => $q2
+                ->where(fn ($q3) => $q3->where('visibility', 'published')->where('approval_status', 'approved'))
+                ->when($viewer, fn ($q3) => $q3->orWhere('user_id', $viewer->id))
+            ))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $s = $request->input('search');
                 $q->where(fn ($q2) =>
@@ -156,7 +164,13 @@ class PropertyController extends Controller
      */
     public function show(Property $property): JsonResponse
     {
-        $property->load(['user:id,name,email,phone,photo', 'images', 'building:id,erp_ref']);
+        // Misma regla que index: oculto/pendiente solo para su dueño o admin/support; contacto solo para admin/support.
+        $viewer = Auth::guard('api')->user();
+        $isStaff = $viewer && in_array($viewer->role, ['admin', 'support'], true);
+        $isPublic = $property->visibility === 'published' && $property->approval_status === 'approved';
+        abort_unless($isStaff || $isPublic || ($viewer && $viewer->id === $property->user_id), 404);
+
+        $property->load([$isStaff ? 'user:id,name,email,phone,photo' : 'user:id,name,photo', 'images', 'building:id,erp_ref']);
 
         return response()->json([
             'success' => true,
